@@ -18,6 +18,14 @@ Environment: Linux cloud container, Python 3.12, no GPU, no local VLM weights, n
 - 49 tests PASS, 1 skipped (the optional Playwright UI test is skipped by default). New coverage: OpenAI-compatible request shape with a data-URL screenshot and scale metadata; JSON fences/prose extraction; status/action aliases; one-shot repair with merged usage; JSON-mode fallback after HTTP 400; bearer auth from `CUA_LAB_LOCAL_API_KEY`; model discovery/auto-select/selection limits; health errors; provider factory precedence; endpoint URL normalisation including pasted `/chat/completions`; PNG Sub-filter decoding and nearest-neighbour resampling; palette-PNG fallback to the untouched image; JPEG dimension parsing; two-digit vision probe using the real decision contract (pass, misread and wrong-shape cases); coordinate rescaling for window targets only and observed-window target completion; local task-deadline sizing, exclusion of human review time and a distinct driver-timeout message; element-budget prompt capping; `/api/models`, `/api/models/select`, `/api/warmup`, `/api/vision-test` and provider status.
 - Python compilation PASS.
 
+## 2026-12-08 — packaged Windows build (CI)
+
+Branch `freebuff/7172227bf6829219bcc78c32`, commit `10d48c8`. GitHub Actions "Build Windows CUA LAB" run 48093407275 on `windows-latest`: the single "Tests, package and startup smoke test" step PASS — pinned Python 3.12 build environment, noninteractive pytest, PyInstaller onedir packaging, and the packaged `CUA-LAB.exe --smoke-test` (health, authenticated status, SQLite) exited 0.
+
+The downloaded artifact was also inspected here: `CUA-LAB.exe` is PE32+ GUI x86-64, the bundle is 37 MB with `_internal` beside the executable, and the model-selector / vision-test UI strings are present in the packaged static assets, so the archive was built from this commit.
+
+Not covered by this run: interactive launch, WebView2, Cua Driver and a live local or OpenRouter model — still desktop acceptance items.
+
 ## Not run / blocked
 
 - Live Qwen3.7 Flash OpenRouter response: key unavailable here.
