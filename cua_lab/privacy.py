@@ -12,7 +12,7 @@ def redact(value):
     if isinstance(value, list):
         return [redact(v) for v in value]
     if isinstance(value, str):
-        for name in ('OPENROUTER_API_KEY', 'CUA_LAB_GITHUB_TOKEN'):
+        for name in ('OPENROUTER_API_KEY', 'CUA_LAB_GITHUB_TOKEN', 'CUA_LAB_LOCAL_API_KEY'):
             key = os.getenv(name)
             if key:
                 value = value.replace(key, '[REDACTED]')

@@ -1,5 +1,6 @@
 """Runtime model contract. Model output never becomes a shell command."""
 import copy
+import json
 from typing import Literal
 import jsonschema
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -47,6 +48,80 @@ class Verification(BaseModel):
     model_config = ConfigDict(extra='forbid', strict=True)
     satisfied: bool
     evidence: str = Field(min_length=1, max_length=1600)
+
+# Local vision models phrase the same contract in many ways. These coercions
+# accept the common spellings while tool names and arguments remain strictly
+# validated by validate_action() and the live driver schema.
+STATUS_ALIASES = {
+    'done': 'completed', 'finish': 'completed', 'finished': 'completed', 'complete': 'completed',
+    'success': 'completed', 'succeeded': 'completed', 'ok': 'completed',
+    'next': 'continue', 'step': 'continue', 'act': 'continue', 'action': 'continue', 'running': 'continue',
+    'approval': 'needs_approval', 'need_approval': 'needs_approval', 'approve': 'needs_approval',
+    'error': 'failed', 'failure': 'failed', 'fail': 'failed',
+    'stop': 'blocked', 'stuck': 'blocked', 'cannot': 'blocked',
+}
+
+def _text(data, key, limit=1600):
+    value = data.get(key)
+    return value[:limit] if isinstance(value, str) else ''
+
+def coerce_decision(payload):
+    """Normalise a local model's JSON into the Decision contract.
+
+    Only shapes are relaxed: unknown top-level keys are dropped and common
+    aliases resolved, but the action still has to pass validate_action().
+    """
+    if not isinstance(payload, dict):
+        raise ValueError('Model output is not a JSON object')
+    data = dict(payload)
+    for wrapper in ('decision', 'result', 'response', 'output', 'final'):
+        inner = data.pop(wrapper, None)
+        if isinstance(inner, dict) and ('status' in inner or 'action' in inner):
+            data = {**inner, **data}
+            break
+    status = str(data.get('status', '')).strip().lower().replace('-', '_').replace(' ', '_')
+    data['status'] = STATUS_ALIASES.get(status, status)
+    action = data.get('action')
+    if isinstance(action, str):
+        try:
+            action = json.loads(action)
+        except ValueError:
+            action = None
+    if isinstance(action, dict):
+        if 'tool' not in action:
+            for name in ('name', 'tool_name', 'action'):
+                if isinstance(action.get(name), str):
+                    action = {'tool': action[name], 'arguments': action.get('arguments', action.get('parameters', action.get('args')))}
+                    break
+        arguments = action.get('arguments', action.get('parameters', action.get('args')))
+        if isinstance(arguments, str):
+            try:
+                arguments = json.loads(arguments)
+            except ValueError:
+                arguments = None
+        if arguments is None:
+            arguments = {}
+        data['action'] = {'tool': str(action.get('tool', '')).strip(), 'arguments': arguments}
+    elif action is None:
+        data['action'] = None
+    data = {k: v for k, v in data.items() if k in Decision.model_fields}
+    for key in ('observation', 'user_message', 'expected_result', 'evidence'):
+        data[key] = _text(data, key)
+    if not isinstance(data.get('requires_approval'), bool):
+        data['requires_approval'] = data.get('status') == 'needs_approval'
+    return Decision.model_validate(data)
+
+def coerce_verification(payload):
+    """Normalise a local model's verification JSON; missing evidence fails closed."""
+    if not isinstance(payload, dict):
+        raise ValueError('Model output is not a JSON object')
+    satisfied = payload.get('satisfied', payload.get('verified', payload.get('success', payload.get('complete'))))
+    if isinstance(satisfied, str):
+        satisfied = satisfied.strip().lower() in ('true', 'yes', '1', 'satisfied', 'verified', 'complete')
+    evidence = payload.get('evidence', payload.get('proof', payload.get('observed', payload.get('reason', ''))))
+    if not isinstance(evidence, str) or not evidence.strip():
+        return Verification(satisfied=False, evidence='No evidence reported')
+    return Verification(satisfied=bool(satisfied), evidence=evidence.strip()[:1600])
 
 def public_schemas(tools):
     result = {}

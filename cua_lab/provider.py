@@ -27,7 +27,20 @@ class ModelProvider(Protocol):
 class ProviderError(RuntimeError):
     pass
 
+def describe(provider):
+    """Safe, UI-facing description of the configured model provider."""
+    info = getattr(provider, 'info', None)
+    if callable(info):
+        try:
+            return info()
+        except Exception:
+            pass
+    return {'kind': getattr(provider, 'kind', 'remote'), 'label': 'Remote model', 'model': getattr(provider, 'model', ''), 'local': bool(getattr(provider, 'local', False)), 'vision': True, 'billing': 'remote', 'selectable': False}
+
 class OpenRouterProvider:
+    kind = 'openrouter'
+    local = False
+
     def __init__(self, root, client=None):
         self.root=Path(root)
         self.model=os.getenv('CUA_LAB_MODEL','qwen/qwen3.7-flash')
@@ -96,6 +109,12 @@ class OpenRouterProvider:
     async def verify(self, context, image=None):
         result,usage=await self._request({'verification_only':True,'instruction':'Assess ONLY actual observed evidence against expected_result. Return false if uncertain, stale or no evidence. No actions. evidence must be an EXACT short substring of observed UI text or value, without commentary or added quotation marks.',**context},Verification.model_json_schema(),image)
         return Verification.model_validate(result),usage
+
+    def info(self):
+        return {'kind': 'openrouter', 'label': 'OpenRouter', 'model': self.model, 'endpoint': 'https://openrouter.ai/api/v1', 'local': False, 'vision': True, 'billing': 'remote', 'selectable': False}
+
+    async def warmup(self):
+        return {'warmed': False, 'model': self.model, 'detail': 'Remote provider; nothing to load locally'}
 
     async def close(self):
         await self.client.aclose()

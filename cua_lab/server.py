@@ -1,7 +1,6 @@
 import asyncio
 import hmac
 import json
-import platform
 import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -12,7 +11,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from . import __version__
 from .driver import CuaDriverController,machine_profile,DriverError
-from .provider import OpenRouterProvider
+from .provider import ProviderError,describe
+from .providers import create_provider
 from .runtime import Runtime
 from .store import Store
 from .learning import LearningBank,Learning
@@ -30,10 +30,14 @@ class ApprovalInput(BaseModel):
     plan_id:str
     choice:Literal['execute','skip','reject']
 
+class ModelInput(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+    model:str=Field(min_length=1,max_length=200)
+
 def create_app(root=None,token=None,driver=None,provider=None):
     resource_root=Path(__file__).resolve().parent.parent
     store=Store(root);driver=driver or CuaDriverController(store.root)
-    provider=provider or OpenRouterProvider(store.root)
+    provider=provider or create_provider(store.root)
     bank=LearningBank(store,resource_root);runtime=Runtime(store,driver,provider,bank)
     token=token or secrets.token_urlsafe(32)
     profile=machine_profile()
@@ -75,18 +79,48 @@ def create_app(root=None,token=None,driver=None,provider=None):
     async def health():return {'application':'CUA LAB','version':__version__,'backend':'ready'}
 
     @app.get('/api/status')
-    async def status():return {'version':__version__,'machine':profile,'runtime':runtime.snapshot(),'auto_sync':runtime.auto_sync,'model':provider.model}
+    async def status():return {'version':__version__,'machine':profile,'runtime':runtime.snapshot(),'auto_sync':runtime.auto_sync,'model':provider.model,'provider':describe(provider)}
 
     @app.post('/api/diagnostics')
     async def diagnostics():
-        remote=await provider.health()
+        model_status=await provider.health()
         driver_status={'ready':False,'detail':'Not checked while agent owns desktop'}
         if not runtime.worker or runtime.worker.done():
             try:
                 observation=await driver.observe('health',fresh=True)
                 driver_status={'ready':True,'version':driver.version,'desktop':bool(observation.get('windows')),'uia':bool(observation.get('window',{}).get('elements')),'detail':'Real window discovery completed'}
             except (DriverError,TimeoutError) as exc:driver_status={'ready':False,'detail':str(exc)}
-        return {'openrouter':remote,'driver':driver_status,'database':'ready','knowledge_records':len(bank.shared)}
+        return {'model':model_status,'provider':describe(provider),'driver':driver_status,'database':'ready','knowledge_records':len(bank.shared)}
+
+    @app.get('/api/models')
+    async def models():
+        if not getattr(provider,'local',False) or not hasattr(provider,'available_models'):
+            return {'provider':'remote','selectable':False,'current':provider.model,'models':[provider.model]}
+        try:
+            names=await provider.available_models(refresh=True)
+        except ProviderError as exc:
+            return {'provider':'local','selectable':True,'current':provider.model,'models':[],'error':str(exc)}
+        return {'provider':'local','selectable':True,'current':provider.model,'models':names}
+
+    @app.post('/api/models/select')
+    async def select_model(body:ModelInput):
+        if runtime.worker and not runtime.worker.done():raise ValueError('Stop the active task before changing models')
+        if not hasattr(provider,'select_model'):raise HTTPException(400,'Model selection is only available for local providers')
+        return await provider.select_model(body.model)
+
+    @app.post('/api/warmup')
+    async def warmup():
+        if runtime.worker and not runtime.worker.done():raise ValueError('Stop the active task before loading a model')
+        try:return await provider.warmup()
+        except ProviderError as exc:raise HTTPException(503,str(exc))
+
+    @app.post('/api/vision-test')
+    async def vision_test():
+        if runtime.worker and not runtime.worker.done():raise ValueError('Stop the active task before testing the model')
+        probe=getattr(provider,'vision_test',None)
+        if not callable(probe):raise HTTPException(400,'The vision self-test is only available for local providers')
+        try:return await probe()
+        except ProviderError as exc:raise HTTPException(503,str(exc))
 
     @app.post('/api/tasks')
     async def start(body:TaskInput):return {'session':await runtime.start(**body.model_dump())}
