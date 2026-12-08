@@ -22,7 +22,7 @@ Environment: Linux cloud container, Python 3.12, no GPU, no local VLM weights, n
 
 Branch `freebuff/7172227bf6829219bcc78c32`, commit `10d48c8`. GitHub Actions "Build Windows CUA LAB" run 48093407275 on `windows-latest`: the single "Tests, package and startup smoke test" step PASS — pinned Python 3.12 build environment, noninteractive pytest, PyInstaller onedir packaging, and the packaged `CUA-LAB.exe --smoke-test` (health, authenticated status, SQLite) exited 0.
 
-The downloaded artifact was also inspected here: `CUA-LAB.exe` is PE32+ GUI x86-64, the bundle is 37 MB with `_internal` beside the executable, and the model-selector / vision-test UI strings are present in the packaged static assets, so the archive was built from this commit.
+The downloaded artifact was also inspected here: `CUA-LAB.exe` is PE32+ GUI x86-64, the bundle is 37 MiB with `_internal` beside the executable, and the model-selector / vision-test UI strings are present in the packaged static assets, so the archive was built from this commit. The released asset (`v0.1.0-local`) is the same file: 19,717,196 bytes, `sha256:97ea45ee9d6e1387ca7c1bfc670449cbc76acac5e86933583435e09e08db893b`.
 
 Not covered by this run: interactive launch, WebView2, Cua Driver and a live local or OpenRouter model — still desktop acceptance items.
 

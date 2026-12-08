@@ -20,3 +20,6 @@ dist/
 *.spec
 .DS_Store
 Thumbs.db
+
+# Downloaded release artifacts (not source)
+/artifacts/
