@@ -6,7 +6,7 @@ A local Windows computer-use workspace: a local vision-language model (Ollama, L
 
 Download the `CUA-LAB-windows-x64` artifact from the repository's **Actions → Build Windows CUA LAB** run when its build succeeds. Extract the entire bundle and double-click `CUA-LAB\CUA-LAB.exe`. Keep `_internal` beside the executable. Python is bundled; do not copy only the EXE.
 
-Required externally: Windows 10/11 x64, Microsoft Edge WebView2 Runtime, interactive unlocked desktop, Cua Driver 0.28.2+ and a user environment variable `OPENROUTER_API_KEY`. The app never bundles or displays your key. No driver installation or elevation is performed silently.
+Required externally: Windows 10/11 x64, Microsoft Edge WebView2 Runtime, interactive unlocked desktop, Cua Driver 0.28.2+, and either a local OpenAI-compatible vision endpoint (see below) or a user environment variable `OPENROUTER_API_KEY`. The app never bundles or displays your key. No driver installation or elevation is performed silently.
 
 ## Existing source installation
 

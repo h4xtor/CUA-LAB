@@ -23,5 +23,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: CUA-LAB-windows-x64
-          path: dist/CUA-LAB-windows-x64.zip
+          # Upload the folder, not the zip build.ps1 already made: upload-artifact
+          # archives the path itself, so a zip here would arrive as a zip inside
+          # a zip and extract to another archive instead of the runnable bundle.
+          path: dist/CUA-LAB
           if-no-files-found: error
